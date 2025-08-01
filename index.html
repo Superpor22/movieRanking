@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ranking de Películas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    #loader-container {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background-color: rgba(255, 255, 255, 0.8);
+      z-index: 10000;
+      display: none;
+      justify-content: center;
+      align-items: center;
+    }
+    .loader {
+      border: 6px solid #e5e7eb;
+      border-top: 6px solid #3b82f6;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans text-gray-800">
+  <div id="loader-container" class="flex">
+    <div class="loader"></div>
+  </div>
+
+  <div class="max-w-3xl mx-auto px-4 py-6">
+    <div class="bg-white rounded-2xl shadow-lg p-6">
+      <h1 class="text-2xl md:text-3xl font-bold text-center text-gray-700 mb-6">🎬 Ranking de Películas</h1>
+
+      <form id="formAgregar" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end mb-6">
+        <div class="md:col-span-2">
+          <label for="titulo" class="block text-sm font-medium text-gray-700">Título</label>
+          <input type="text" id="titulo" placeholder="Ej: El Padrino" required class="w-full mt-1 px-4 py-2 border rounded-xl shadow-sm">
+        </div>
+        <div>
+          <label for="posicion" class="block text-sm font-medium text-gray-700">Posición</label>
+          <input type="number" id="posicion" min="1" required class="w-full mt-1 px-4 py-2 border rounded-xl shadow-sm">
+        </div>
+        <button type="button" id="agregar-btn" class="bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition w-full md:w-auto">Agregar</button>
+      </form>
+
+      <div id="mensaje" class="text-center font-semibold text-sm mb-4"></div>
+
+      <div id="peliculas-container" class="overflow-x-auto"></div>
+    </div>
+  </div>
+
+    <script>
+      let movieToDeleteId = null;
+
+      function handleAgregarPelicula(event) {
+        event.preventDefault();
+        const titulo = document.getElementById("titulo").value.trim();
+        const posicion = document.getElementById("posicion").value;
+
+        if (!titulo || !posicion) {
+          showMessage("Por favor, complete todos los campos.", true);
+          return;
+        }
+
+        showLoader();
+        console.log("Cliente: Título:", titulo, "Posición:", posicion);
+
+        google.script.run
+          .withSuccessHandler(d => {
+            hideLoader();
+            renderPeliculas(d);
+            showMessage("Película agregada con éxito.");
+            document.getElementById("formAgregar").reset();
+          })
+          .withFailureHandler(e => {
+            hideLoader();
+            showMessage('Error al agregar: ' + e.message, true);
+          })
+          .agregarPelicula(titulo, posicion);
+      }
+
+      function showLoader() {
+        document.getElementById('loader-container').style.display = 'flex';
+      }
+      function hideLoader() {
+        document.getElementById('loader-container').style.display = 'none';
+      }
+
+      function showMessage(text, isError = false) {
+        const msgElement = document.getElementById("mensaje");
+        msgElement.textContent = text;
+        msgElement.className = `text-center font-semibold mb-4 ${isError ? 'text-red-600' : 'text-green-600'}`;
+        setTimeout(() => msgElement.textContent = "", 4000);
+      }
+
+      function renderPeliculas(moviesData) {
+        const container = document.getElementById('peliculas-container');
+        if (!moviesData || moviesData.length === 0) {
+          container.innerHTML = '<p class="text-center text-gray-500 py-8">No hay películas en la lista. ¡Añade la primera!</p>';
+          return;
+        }
+        moviesData.sort((a, b) => a.posicion - b.posicion);
+        let tableHtml = `<table class="min-w-full divide-y divide-gray-200"><thead class="bg-gray-50"><tr><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Posición</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Título</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Acciones</th></tr></thead><tbody class="bg-white divide-y divide-gray-200">`;
+        moviesData.forEach(peli => {
+          tableHtml += `<tr class="hover:bg-gray-50">
+            <td class="px-6 py-4 text-sm font-medium text-gray-900">${peli.posicion}</td>
+            <td class="px-6 py-4 text-sm text-gray-700">${peli.titulo}</td>
+            <td class="px-6 py-4 text-sm font-medium">
+              <button onclick="mover('${peli.id}', -1)" class="text-blue-600 hover:text-blue-900" ${peli.posicion === 1 ? 'disabled' : ''}>▲</button>
+              <button onclick="mover('${peli.id}', 1)" class="ml-2 text-blue-600 hover:text-blue-900" ${peli.posicion === moviesData.length ? 'disabled' : ''}>▼</button>
+              <button onclick="confirmarEliminacion('${peli.id}', '${peli.titulo.replace(/'/g, "\\'")}')" class="ml-4 text-red-600 hover:text-red-900">🗑️</button>
+            </td></tr>`;
+        });
+        tableHtml += '</tbody></table>';
+        container.innerHTML = tableHtml;
+      }
+
+      function mover(id, direccion) {
+        showLoader();
+        google.script.run
+          .withSuccessHandler(d => { hideLoader(); renderPeliculas(d); })
+          .withFailureHandler(e => { hideLoader(); showMessage('Error al mover: ' + e.message, true); })
+          .cambiarPosicion(id, direccion);
+      }
+
+      function confirmarEliminacion(id, title) {
+        movieToDeleteId = id;
+        const modal = document.getElementById('confirm-modal');
+        modal.querySelector('#modal-text').textContent = `¿Estás seguro de que quieres eliminar "${title}"?`;
+        modal.style.display = 'block';
+      }
+
+      function closeModal() {
+        document.getElementById('confirm-modal').style.display = 'none';
+      }
+
+      function eliminarPeliculaConfirmado() {
+        if (!movieToDeleteId) {
+          closeModal();
+          showMessage("No se pudo eliminar la película: ID no encontrada.", true);
+          return;
+        }
+        closeModal();
+        showLoader();
+        google.script.run
+          .withSuccessHandler(d => { hideLoader(); renderPeliculas(d); showMessage("Película eliminada."); })
+          .withFailureHandler(e => { hideLoader(); showMessage('Error al eliminar: ' + e.message, true); })
+          .eliminarPelicula(movieToDeleteId);
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        showLoader();
+        google.script.run
+          .withSuccessHandler(d => { hideLoader(); renderPeliculas(d); })
+          .withFailureHandler(e => { hideLoader(); showMessage('Error al cargar: ' + e.message, true); })
+          .getPeliculas();
+
+        const cancelButton = document.getElementById('modal-cancel-btn');
+        const confirmButton = document.getElementById('modal-confirm-btn');
+        const agregarBtn = document.getElementById('agregar-btn');
+
+        if (cancelButton) cancelButton.addEventListener('click', closeModal);
+        if (confirmButton) confirmButton.addEventListener('click', eliminarPeliculaConfirmado);
+        if (agregarBtn) agregarBtn.addEventListener('click', handleAgregarPelicula);
+      });
+    </script>
+  </body>
+</html>
