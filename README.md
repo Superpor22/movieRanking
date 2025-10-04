@@ -150,6 +150,3 @@ Si encuentras algún problema o tienes preguntas, por favor:
 2. Revisa los logs de Apps Script para mensajes de error
 3. Crea un problema con información detallada sobre el problema
 
----
-
-**¡Feliz Ranking de Películas!** 🎬✨
